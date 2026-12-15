@@ -23,7 +23,19 @@ app.get("/health", (req, res) => {
     uptime: process.uptime()
   });
 });
+app.get("/ready", async (req, res, next) => {
+  try {
+    const { checkReadiness } = await import(
+      "./services/readiness.service.js"
+    );
 
+    const result = await checkReadiness();
+
+    res.status(result.ready ? 200 : 503).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
 app.use((req, res) => {
   res.status(404).json({
     error: "Route not found"
