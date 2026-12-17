@@ -9,6 +9,7 @@ import {
 import {
   isValidDestination
 } from "../validators/url.validator.js";
+import { randomUUID } from "node:crypto";
 
 const cacheSchema = z.object({
   id: z.string(),
@@ -58,6 +59,107 @@ async function boundedRedis<T>(
     clearTimeout(timer);
   }
 }
+const NEGATIVE = "__NOT_FOUND__";
+const INVALIDATED = "__INVALIDATED__:";
+
+const inFlight = new Map<string, {
+  observed: string | null;
+  promise: Promise<CacheResult>;
+}>();
+
+export async function invalidateUrlCache(
+  shortCode: string
+): Promise<boolean> {
+  inFlight.delete(shortCode);
+
+  if (!redis.isReady) return false;
+
+  try {
+    await boundedRedis(() =>
+      redis.sendCommand([
+        "SET",
+        getCacheKey(shortCode),
+        INVALIDATED + randomUUID(),
+        "PX", "60000"
+      ])
+    );
+
+    return true;
+  } catch {
+    return false;
+  }
+}export async function writeCacheIfUnchanged(
+  key: string,
+  observed: string | null,
+  value: string,
+  expiresAt: number
+): Promise<boolean> {
+  const script = `
+    local current = redis.call('GET', KEYS[1])
+
+    if ARGV[1] == '1' then
+      if current then return 0 end
+    else
+      if current ~= ARGV[2] then return 0 end
+    end
+
+    redis.call(
+      'SET', KEYS[1], ARGV[3], 'PXAT', ARGV[4]
+    )
+
+    return 1
+  `;
+
+  const result = await boundedRedis(() =>
+    redis.sendCommand([
+      "EVAL", script, "1", key,
+      observed === null ? "1" : "0",
+      observed ?? "",
+      value,
+      expiresAt.toString()
+    ])
+  );
+
+  return Number(result) === 1;
+}
+async function loadAndCache(
+  shortCode: string,
+  observed: string | null
+): Promise<CacheResult> {
+  const started = Date.now();
+  const url = await findUrlByCode(shortCode);
+  const key = getCacheKey(shortCode);
+
+  try {
+    if (!url) {
+      await writeCacheIfUnchanged(
+        key, observed, NEGATIVE, started + 5000
+      );
+
+    } else if (
+      url.status === "ACTIVE" &&
+      isValidDestination(url.original_url)
+    ) {
+      const expiresAt = Math.min(
+        started + env.CACHE_TTL_SECONDS * 1000,
+        url.expires_at?.getTime() ?? Infinity
+      );
+
+      if (expiresAt > Date.now()) {
+        await writeCacheIfUnchanged(
+          key,
+          observed,
+          JSON.stringify(url),
+          expiresAt
+        );
+      }
+    }
+  } catch {
+    // Return PostgreSQL result if caching fails.
+  }
+
+  return { url, source: "MISS" };
+}
 
 export async function getCachedUrl(
   shortCode: string
@@ -72,14 +174,18 @@ export async function getCachedUrl(
   const key = getCacheKey(shortCode);
   const id = decodeBase62(shortCode).toString();
 
-  try {
-    const cached = await boundedRedis(
-      () => redis.get(key)
-    );
+  let observed: string | null;
 
-    if (cached) {
+  try {
+    observed = await boundedRedis(() => redis.get(key));
+
+    if (observed === NEGATIVE) {
+      return { url: null, source: "HIT" };
+    }
+
+    if (observed && !observed.startsWith(INVALIDATED)) {
       const parsed = cacheSchema.safeParse(
-        JSON.parse(cached)
+        JSON.parse(observed)
       );
 
       if (parsed.success) {
@@ -104,7 +210,6 @@ export async function getCachedUrl(
         }
       }
     }
-
   } catch {
     return {
       url: await findUrlByCode(shortCode),
@@ -112,37 +217,28 @@ export async function getCachedUrl(
     };
   }
 
-  const url = await findUrlByCode(shortCode);
+  const existing = inFlight.get(shortCode);
 
-  if (
-    url?.status === "ACTIVE" &&
-    isValidDestination(url.original_url)
-  ) {
-    const maxTtl = env.CACHE_TTL_SECONDS * 1000;
-
-    const ttl = url.expires_at
-      ? Math.min(
-          maxTtl,
-          url.expires_at.getTime() - Date.now()
-        )
-      : maxTtl;
-
-    if (ttl > 0) {
-      try {
-        await boundedRedis(() =>
-          redis.sendCommand([
-            "SET",
-            key,
-            JSON.stringify(url),
-            "PX",
-            Math.floor(ttl).toString()
-          ])
-        );
-      } catch {
-        // PostgreSQL result remains available.
-      }
-    }
+  if (existing && existing.observed === observed) {
+    return existing.promise;
   }
 
-  return { url, source: "MISS" };
+  if (inFlight.size >= 1000 && !existing) {
+    return {
+      url: await findUrlByCode(shortCode),
+      source: "BYPASS"
+    };
+  }
+
+  const promise = loadAndCache(shortCode, observed);
+
+  inFlight.set(shortCode, { observed, promise });
+
+  try {
+    return await promise;
+  } finally {
+    if (inFlight.get(shortCode)?.promise === promise) {
+      inFlight.delete(shortCode);
+    }
+  }
 }

@@ -3,10 +3,7 @@ import {
 } from "vitest";
 
 import { redis } from "../src/config/redis.js";
-import {
-  getCachedUrl,
-  getCacheKey
-} from "../src/services/url-cache.service.js";
+
 
 import {
   createUrl
@@ -19,8 +16,21 @@ import {
 import {
   pools, getShardPool
 } from "../src/config/database.js";
+import {
+  encodeBase62,
+  decodeBase62
+} from "../src/utils/base62.js";
 
-import { encodeBase62 } from "../src/utils/base62.js";
+import {
+  getCachedUrl,
+  getCacheKey,
+  invalidateUrlCache,
+  writeCacheIfUnchanged
+} from "../src/services/url-cache.service.js";
+
+import {
+  restrictUrl
+} from "../src/services/url-status.service.js";
 
 const ids: string[] = [];
 const keys: string[] = [];
@@ -107,6 +117,74 @@ describe("URL Cache", () => {
     expect(result.url).not.toBeNull();
     expect(result.source).toBe("BYPASS");
   });
+  it("coalesces 100 concurrent cache misses", async () => {
+  const code = await createFixture();
+
+  const pool = getShardPool(decodeBase62(code));
+  const spy = vi.spyOn(pool, "query");
+
+  try {
+    const results = await Promise.all(
+      Array.from({ length: 100 }, () =>
+        getCachedUrl(code)
+      )
+    );
+
+    expect(results.every(r => r.url !== null)).toBe(true);
+    expect(spy).toHaveBeenCalledTimes(1);
+
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+it("negatively caches missing URLs", async () => {
+  const { start } = await reserveRange(1n);
+  const code = encodeBase62(start);
+
+  keys.push(getCacheKey(code));
+
+  const first = await getCachedUrl(code);
+  const second = await getCachedUrl(code);
+
+  expect(first.source).toBe("MISS");
+  expect(second.source).toBe("HIT");
+  expect(second.url).toBeNull();
+});
+
+it("invalidates cache when a URL is blocked", async () => {
+  const code = await createFixture();
+
+  await getCachedUrl(code);
+
+  const result = await restrictUrl(code, "BLOCKED");
+
+  expect(result.updated).toBe(true);
+  expect(result.cacheInvalidated).toBe(true);
+
+  const retrieved = await getCachedUrl(code);
+
+  expect(retrieved.url?.status).toBe("BLOCKED");
+  expect(retrieved.source).toBe("MISS");
+});
+
+it("rejects stale cache writes after invalidation", async () => {
+  const code = await createFixture();
+  const key = getCacheKey(code);
+
+  const observed = await redis.get(key);
+
+  expect(await invalidateUrlCache(code)).toBe(true);
+
+  const written = await writeCacheIfUnchanged(
+    key,
+    observed,
+    "stale-data",
+    Date.now() + 60000
+  );
+
+  expect(written).toBe(false);
+});
 
   it("falls back during Redis errors", async () => {
     const code = await createFixture();
