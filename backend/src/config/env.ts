@@ -14,7 +14,8 @@ const envSchema = z.object({
   DATABASE_SHARD_1: z.string().url(),
   DATABASE_SHARD_2: z.string().url(),
 
-  REDIS_URL: z.string().url()
+  REDIS_URL: z.string().url(),
+  PUBLIC_BASE_URL: z.string().url().default("http://localhost:3000"),
 });
 
 export const env = envSchema.parse(process.env);

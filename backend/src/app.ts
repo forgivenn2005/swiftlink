@@ -1,6 +1,7 @@
 import express, { ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
+import urlRoutes from "./routes/url.routes.js";
 
 const app = express();
 
@@ -36,6 +37,7 @@ app.get("/ready", async (req, res, next) => {
     next(err);
   }
 });
+app.use(urlRoutes);
 app.use((req, res) => {
   res.status(404).json({
     error: "Route not found"
