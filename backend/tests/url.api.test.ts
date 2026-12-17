@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll, beforeEach } from "vitest";
 import request from "supertest";
 import app from "../src/app.js";
 
@@ -11,6 +11,11 @@ import { reserveRange } from
   "../src/services/range-id-generator.service.js";
 
 import { encodeBase62 } from "../src/utils/base62.js";
+
+import {
+  createLimiter,
+  redirectLimiter
+} from "../src/middlewares/rate-limit.middleware.js";
 
 const ids: string[] = [];
 
@@ -33,6 +38,11 @@ async function activate(id: string) {
 }
 
 describe("URL API", () => {
+
+  beforeEach(() => {
+  createLimiter.clear();
+  redirectLimiter.clear();
+}); 
 
   it("creates a pending short URL", async () => {
     const link = await createLink();

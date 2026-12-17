@@ -2,6 +2,11 @@ import express, { ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import urlRoutes from "./routes/url.routes.js";
+import {
+  rateLimit,
+  createLimiter,
+  redirectLimiter
+} from "./middlewares/rate-limit.middleware.js";
 
 const app = express();
 
@@ -15,6 +20,19 @@ app.use(pinoHttp({
 }));
 
 app.use(helmet());
+
+app.set("trust proxy", false);
+
+app.post(
+  "/api/v1/urls",
+  rateLimit(createLimiter)
+);
+
+app.get(
+  "/r/:shortCode",
+  rateLimit(redirectLimiter)
+);
+
 app.use(express.json({ limit: "16kb" }));
 
 app.get("/health", (req, res) => {
