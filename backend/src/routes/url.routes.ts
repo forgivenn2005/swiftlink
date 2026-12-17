@@ -4,7 +4,9 @@ import {
   isValidDestination
 } from "../validators/url.validator.js";
 import { shortenUrl } from "../services/url.service.js";
-import { findUrlByCode } from "../repositories/url.repository.js";
+import {
+  getCachedUrl
+} from "../services/url-cache.service.js";
 import { decodeBase62 } from "../utils/base62.js";
 
 const router = Router();
@@ -51,7 +53,9 @@ router.get("/r/:shortCode", async (req, res, next) => {
   }
 
   try {
-    const url = await findUrlByCode(shortCode);
+    const { url, source } = await getCachedUrl(shortCode);
+
+    res.set("X-Cache", source);
 
     if (!url) {
       return res.status(404).json({

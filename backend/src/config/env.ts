@@ -16,6 +16,12 @@ const envSchema = z.object({
 
   REDIS_URL: z.string().url(),
   PUBLIC_BASE_URL: z.string().url().default("http://localhost:3000"),
+  CACHE_ENABLED: z.enum(["true", "false"])
+  .default("true")
+  .transform(value => value === "true"),
+
+CACHE_TTL_SECONDS: z.coerce.number()
+  .int().min(1).max(3600).default(60),
 });
 
 export const env = envSchema.parse(process.env);
