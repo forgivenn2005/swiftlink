@@ -16,6 +16,7 @@ const envSchema = z.object({
 
   REDIS_URL: z.string().url(),
   PUBLIC_BASE_URL: z.string().url().default("http://localhost:3000"),
+  RATE_LIMIT_REDIS_URL: z.string().url().default("redis://127.0.0.1:6380"),
   CACHE_ENABLED: z.enum(["true", "false"])
   .default("true")
   .transform(value => value === "true"),

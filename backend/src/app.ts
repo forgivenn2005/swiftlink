@@ -4,9 +4,21 @@ import { pinoHttp } from "pino-http";
 import urlRoutes from "./routes/url.routes.js";
 import {
   rateLimit,
-  createLimiter,
-  redirectLimiter
+  type Limiter
 } from "./middlewares/rate-limit.middleware.js";
+
+import {
+  distributedCreateLimiter,
+  distributedRedirectLimiter
+} from "./services/redis-token-bucket.service.js";
+
+export function createApp(limits: {
+  create: Limiter;
+  redirect: Limiter;
+} = {
+  create: distributedCreateLimiter,
+  redirect: distributedRedirectLimiter
+}) {
 
 const app = express();
 
@@ -25,12 +37,12 @@ app.set("trust proxy", false);
 
 app.post(
   "/api/v1/urls",
-  rateLimit(createLimiter)
+  rateLimit(limits.create)
 );
 
 app.get(
   "/r/:shortCode",
-  rateLimit(redirectLimiter)
+  rateLimit(limits.redirect)
 );
 
 app.use(express.json({ limit: "16kb" }));
@@ -82,5 +94,7 @@ const errorHandler: ErrorRequestHandler =
   };
 
 app.use(errorHandler);
+  return app;
+}
 
-export default app;
+export default createApp();

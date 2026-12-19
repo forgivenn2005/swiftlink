@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll, beforeEach } from "vitest";
 import request from "supertest";
-import app from "../src/app.js";
+import { createApp } from "../src/app.js";
 
 import {
   pools,
@@ -16,6 +16,11 @@ import {
   createLimiter,
   redirectLimiter
 } from "../src/middlewares/rate-limit.middleware.js";
+
+const app = createApp({
+  create: createLimiter,
+  redirect: redirectLimiter
+}); 
 
 const ids: string[] = [];
 
