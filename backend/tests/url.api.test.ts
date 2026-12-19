@@ -17,10 +17,18 @@ import {
   redirectLimiter
 } from "../src/middlewares/rate-limit.middleware.js";
 
+import {
+  TokenBucketLimiter
+} from "../src/services/token-bucket.service.js";
+
+const guestLimiter =
+  new TokenBucketLimiter(5, 5 / 60);
+
 const app = createApp({
   create: createLimiter,
-  redirect: redirectLimiter
-}); 
+  redirect: redirectLimiter,
+  guestCreate: guestLimiter
+});
 
 const ids: string[] = [];
 
@@ -47,6 +55,7 @@ describe("URL API", () => {
   beforeEach(() => {
   createLimiter.clear();
   redirectLimiter.clear();
+  guestLimiter.clear();
 }); 
 
   it("creates a pending short URL", async () => {

@@ -156,8 +156,24 @@ export class RedisTokenBucketLimiter {
   }
 }
 
-export const distributedCreateLimiter =
-  new RedisTokenBucketLimiter("create", 5, 5);
 
 export const distributedRedirectLimiter =
   new RedisTokenBucketLimiter("redirect", 50, 300);
+
+export const distributedAuthLimiter =
+  new RedisTokenBucketLimiter("auth-ip", 10, 10);
+
+export const distributedLoginAccountLimiter =
+  new RedisTokenBucketLimiter("login-account", 5, 5);
+
+export const distributedCreateLimiter =
+  new RedisTokenBucketLimiter("create-ip", 20, 60);
+
+export const distributedGuestCreateLimiter =
+  new RedisTokenBucketLimiter("create-guest", 5, 5);
+
+export const distributedUserCreateLimiter =
+  new RedisTokenBucketLimiter("create-user", 10, 30);
+
+export const distributedManagementLimiter =
+  new RedisTokenBucketLimiter("management-ip", 20, 60);

@@ -7,15 +7,17 @@ import {
 
 export async function shortenUrl(
   originalUrl: string,
-  expiresAt: Date | null = null
+  expiresAt: Date | null = null,
+  ownerId: string | null = null
 ) {
   const id = await generateRangeId();
 
   const record = await createUrl(
-    id,
-    originalUrl,
-    expiresAt
-  );
+  id,
+  originalUrl,
+  expiresAt,
+  ownerId
+);
   
   await invalidateUrlCache(record.short_code);
   

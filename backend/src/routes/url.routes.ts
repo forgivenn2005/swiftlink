@@ -30,7 +30,12 @@ router.post("/api/v1/urls", async (req, res, next) => {
       });
     }
 
-    const result = await shortenUrl(url, expiry);
+
+    const result = await shortenUrl(
+  url,
+  expiry,
+  res.locals.authUserId ?? null
+);
 
     return res.status(201).json(result);
 

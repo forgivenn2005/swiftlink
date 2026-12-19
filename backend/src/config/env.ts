@@ -10,6 +10,7 @@ const envSchema = z.object({
     "test"
   ]).default("development"),
 
+  JWT_SECRET: z.string().regex(/^[a-fA-F0-9]{64}$/),
   DATABASE_SHARD_0: z.string().url(),
   DATABASE_SHARD_1: z.string().url(),
   DATABASE_SHARD_2: z.string().url(),

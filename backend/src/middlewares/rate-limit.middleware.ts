@@ -1,9 +1,14 @@
-import type { RequestHandler } from "express";
+
 import {
   TokenBucketLimiter
 } from "../services/token-bucket.service.js";
 
 import { getIpKey } from "../utils/client-ip.js";
+import type {
+  RequestHandler,
+  Request,
+  Response
+} from "express";
 
 type Decision =
   ReturnType<TokenBucketLimiter["consume"]>;
@@ -20,14 +25,16 @@ export const redirectLimiter =
   new TokenBucketLimiter(50, 300 / 60);
 
 export function rateLimit(
-  limiter: Limiter
+  limiter: Limiter,
+  keyFor: (req: Request, res: Response) => string =
+    req => getIpKey(
+      req.ip ?? req.socket.remoteAddress ?? ""
+    )
 ): RequestHandler {
 
   return async (req, res, next) => {
     try {
-      const key = getIpKey(
-        req.ip ?? req.socket.remoteAddress ?? ""
-      );
+      const key = keyFor(req, res);
 
       const result = await limiter.consume(key);
 
